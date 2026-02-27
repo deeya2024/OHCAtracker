@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OHCA Tracker — Every Heartbeat Counts</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Bebas+Neue&family=DM+Sans:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0b;
+    --surface: #111113;
+    --surface2: #18181c;
+    --red: #e63946;
+    --red-dim: #7a1c23;
+    --red-glow: rgba(230, 57, 70, 0.15);
+    --gold: #f4a261;
+    --text: #e8e8e8;
+    --muted: #666;
+    --border: #222;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 100;
+    opacity: 0.4;
+  }
+
+  /* ========== BROKEN HEART OVERLAY ========== */
+  #heartOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    background: rgba(0,0,0,0);
+    transition: none;
+  }
+
+  #heartOverlay.active {
+    animation: overlay-bg 2.8s ease-out forwards;
+  }
+
+  @keyframes overlay-bg {
+    0%   { opacity: 0; background: rgba(0,0,0,0); }
+    8%   { opacity: 1; background: rgba(5,0,0,0.75); }
+    45%  { background: rgba(5,0,0,0.55); }
+    85%  { opacity: 1; }
+    100% { opacity: 0; background: rgba(0,0,0,0); }
+  }
+
+  #heartSvgWrap {
+    position: relative;
+    width: min(52vw, 52vh);
+    height: min(52vw, 52vh);
+  }
+
+  /* Whole heart */
+  #heartWhole {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    filter: drop-shadow(0 0 30px rgba(220,30,50,0.7));
+  }
+
+  #heartOverlay.active #heartWhole {
+    animation: heart-whole 2.8s ease-out forwards;
+  }
+
+  @keyframes heart-whole {
+    0%   { opacity: 0; transform: scale(0.4); }
+    10%  { opacity: 1; transform: scale(1.12); }
+    18%  { opacity: 1; transform: scale(1.0); }
+    30%  { opacity: 1; transform: scale(1.0); }
+    36%  { opacity: 0; }
+    100% { opacity: 0; }
+  }
+
+  /* Left half breaks away */
+  #heartLeft {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transform-origin: center center;
+  }
+
+  #heartOverlay.active #heartLeft {
+    animation: heart-left 2.8s ease-out forwards;
+  }
+
+  @keyframes heart-left {
+    0%   { opacity: 0; transform: translate(0,0) rotate(0); }
+    32%  { opacity: 0; transform: translate(0,0) rotate(0); }
+    37%  { opacity: 1; transform: translate(0,0) rotate(0); }
+    60%  { opacity: 1; transform: translate(-8%, 6%) rotate(-14deg); }
+    85%  { opacity: 0.4; transform: translate(-22%, 45%) rotate(-30deg) scale(0.8); }
+    100% { opacity: 0;   transform: translate(-32%, 80%) rotate(-42deg) scale(0.6); }
+  }
+
+  /* Right half breaks away */
+  #heartRight {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transform-origin: center center;
+  }
+
+  #heartOverlay.active #heartRight {
+    animation: heart-right 2.8s ease-out forwards;
+  }
+
+  @keyframes heart-right {
+    0%   { opacity: 0; transform: translate(0,0) rotate(0); }
+    32%  { opacity: 0; transform: translate(0,0) rotate(0); }
+    37%  { opacity: 1; transform: translate(0,0) rotate(0); }
+    60%  { opacity: 1; transform: translate(8%, 6%) rotate(14deg); }
+    85%  { opacity: 0.4; transform: translate(22%, 45%) rotate(30deg) scale(0.8); }
+    100% { opacity: 0;   transform: translate(32%, 80%) rotate(42deg) scale(0.6); }
+  }
+
+  /* Crack flash */
+  #heartCrack {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+
+  #heartOverlay.active #heartCrack {
+    animation: crack 2.8s ease-out forwards;
+  }
+
+  @keyframes crack {
+    0%   { opacity: 0; }
+    31%  { opacity: 0; }
+    33%  { opacity: 1; }
+    40%  { opacity: 0; }
+    100% { opacity: 0; }
+  }
+
+  /* Label */
+  #heartLabel {
+    position: absolute;
+    bottom: -56px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.8rem;
+    letter-spacing: 0.35em;
+    color: #e63946;
+    white-space: nowrap;
+    opacity: 0;
+    text-shadow: 0 0 40px rgba(230,57,70,0.9);
+  }
+
+  #heartOverlay.active #heartLabel {
+    animation: label-in 2.8s ease-out forwards;
+  }
+
+  @keyframes label-in {
+    0%  { opacity: 0; }
+    28% { opacity: 0; }
+    42% { opacity: 1; }
+    78% { opacity: 1; }
+    100%{ opacity: 0; }
+  }
+
+  /* ========== HEADER ========== */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 24px 48px;
+    display: flex;
+    align-items: baseline;
+    gap: 20px;
+  }
+
+  header h1 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 2rem;
+    letter-spacing: 0.12em;
+    color: var(--red);
+  }
+
+  header p {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .live-badge {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.15em;
+    color: var(--red);
+    text-transform: uppercase;
+  }
+
+  .live-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--red);
+    animation: pulse-dot 1.5s ease-in-out infinite;
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50%       { opacity: 0.4; transform: scale(0.7); }
+  }
+
+  /* ========== MAIN ========== */
+  main {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 40px 48px;
+    display: grid;
+    gap: 32px;
+  }
+
+  /* ========== HEARTBEAT PANEL ========== */
+  .heartbeat-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 48px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 48px;
+    align-items: center;
+    position: relative;
+    overflow: hidden;
+    transition: background 0.3s ease, border-color 0.3s ease;
+  }
+
+  .heartbeat-panel.flash {
+    background: var(--red-glow);
+    border-color: var(--red-dim);
+  }
+
+  .event-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  .countdown-display { text-align: center; }
+
+  .countdown-num {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 7rem;
+    line-height: 1;
+    color: var(--red);
+    text-shadow: 0 0 40px rgba(230,57,70,0.4);
+    letter-spacing: 0.05em;
+  }
+
+  .countdown-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-top: 8px;
+  }
+
+  .heartbeat-info h2 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 3.5rem;
+    line-height: 1;
+    letter-spacing: 0.05em;
+    color: var(--text);
+    margin-bottom: 16px;
+  }
+
+  .heartbeat-info h2 span { color: var(--red); }
+
+  .heartbeat-info p {
+    font-size: 0.9rem;
+    color: #999;
+    line-height: 1.6;
+    font-weight: 300;
+  }
+
+  .stat-row { display: flex; gap: 24px; margin-top: 24px; }
+
+  .mini-stat {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    padding: 14px 16px;
+    border-radius: 3px;
+  }
+
+  .mini-stat .val {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.8rem;
+    color: var(--gold);
+    letter-spacing: 0.05em;
+  }
+
+  .mini-stat .lbl {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  /* ========== ECG ========== */
+  .ecg-container {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 24px 32px;
+    overflow: hidden;
+    height: 100px;
+    position: relative;
+  }
+
+  .ecg-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    position: absolute;
+    top: 12px; left: 32px;
+  }
+
+  #ecgCanvas { width: 100%; height: 100%; display: block; }
+
+  /* ========== TALLY SECTION ========== */
+  .tally-section {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+
+  .tally-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 32px;
+  }
+
+  .tally-panel h3 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.4rem;
+    letter-spacing: 0.1em;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+
+  .tally-panel .subtitle {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 24px;
+  }
+
+  .big-count {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 5rem;
+    line-height: 1;
+    letter-spacing: 0.03em;
+    color: var(--red);
+    text-shadow: 0 0 30px rgba(230,57,70,0.3);
+  }
+
+  .big-count.deaths {
+    color: #c0392b;
+    text-shadow: 0 0 20px rgba(180,20,20,0.25);
+  }
+
+  .count-sub {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-top: 6px;
+    font-weight: 300;
+  }
+
+  .survival-bar-wrap { margin-top: 24px; }
+
+  .bar-labels {
+    display: flex;
+    justify-content: space-between;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .survival-bar {
+    height: 6px;
+    background: var(--surface2);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+
+  .survival-fill {
+    height: 100%;
+    width: 10%;
+    background: var(--gold);
+    border-radius: 99px;
+    transition: width 1s ease;
+  }
+
+  /* ========== DOTS GRID ========== */
+  .dots-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 32px;
+    grid-column: 1 / -1;
+  }
+
+  .dots-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .dots-header h3 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.4rem;
+    letter-spacing: 0.1em;
+  }
+
+  .dots-legend {
+    display: flex;
+    gap: 20px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .legend-dot.cardiac  { background: #ff9500; }
+  .legend-dot.survived { background: var(--gold); }
+  .legend-dot.died     { background: var(--red); }
+
+  #dotsGrid { display: flex; flex-wrap: wrap; gap: 3px; }
+
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--surface2);
+    border: 1px solid #222;
+    transition: background 0.5s ease, border-color 0.5s ease, box-shadow 0.5s ease;
+  }
+
+  .dot.cardiac {
+    background: #ff9500;
+    border-color: #ff9500;
+    box-shadow: 0 0 6px rgba(255,149,0,0.8);
+    animation: dot-pop 0.4s ease;
+  }
+
+  .dot.died {
+    background: var(--red);
+    border-color: var(--red);
+    box-shadow: 0 0 3px rgba(230,57,70,0.4);
+  }
+
+  .dot.survived {
+    background: var(--gold);
+    border-color: var(--gold);
+    box-shadow: 0 0 4px rgba(244,162,97,0.4);
+  }
+
+  @keyframes dot-pop {
+    0%   { transform: scale(2.2); }
+    100% { transform: scale(1); }
+  }
+
+  /* ========== FOOTER ========== */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 20px 48px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    display: flex;
+    justify-content: space-between;
+  }
+</style>
+</head>
+<body>
+
+<!-- ========== BROKEN HEART OVERLAY ========== -->
+<div id="heartOverlay">
+  <div id="heartSvgWrap">
+
+    <!-- Whole heart -->
+    <svg id="heartWhole" viewBox="0 0 100 92" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="hg" cx="50%" cy="40%" r="60%">
+          <stop offset="0%" stop-color="#e63946"/>
+          <stop offset="100%" stop-color="#7a0a15"/>
+        </radialGradient>
+      </defs>
+      <path d="M50 86 C50 86 4 54 4 27 C4 13 15 4 27 4 C36 4 44 9 50 18 C56 9 64 4 73 4 C85 4 96 13 96 27 C96 54 50 86 50 86Z"
+            fill="url(#hg)" stroke="#ff4d5a" stroke-width="1.2"/>
+      <ellipse cx="33" cy="20" rx="11" ry="6" fill="rgba(255,255,255,0.1)" transform="rotate(-25,33,20)"/>
+    </svg>
+
+    <!-- Left half -->
+    <svg id="heartLeft" viewBox="0 0 100 92" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="hlg" cx="30%" cy="40%" r="70%">
+          <stop offset="0%" stop-color="#c0392b"/>
+          <stop offset="100%" stop-color="#6b0a12"/>
+        </radialGradient>
+      </defs>
+      <!-- Left lobe with jagged crack on right edge -->
+      <path d="M50 86
+               L48 70 L52 60 L46 50 L52 40 L47 28 L50 18
+               C44 9 36 4 27 4
+               C15 4 4 13 4 27
+               C4 54 50 86 50 86Z"
+            fill="url(#hlg)" stroke="#e63946" stroke-width="0.8"/>
+      <!-- Crack line highlight -->
+      <path d="M50 18 L47 28 L52 40 L46 50 L52 60 L48 70 L50 86"
+            fill="none" stroke="rgba(255,100,100,0.6)" stroke-width="1.5"/>
+    </svg>
+
+    <!-- Right half -->
+    <svg id="heartRight" viewBox="0 0 100 92" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="hrg" cx="70%" cy="40%" r="70%">
+          <stop offset="0%" stop-color="#c0392b"/>
+          <stop offset="100%" stop-color="#5a0810"/>
+        </radialGradient>
+      </defs>
+      <path d="M50 86
+               L52 70 L48 60 L54 50 L48 40 L53 28 L50 18
+               C56 9 64 4 73 4
+               C85 4 96 13 96 27
+               C96 54 50 86 50 86Z"
+            fill="url(#hrg)" stroke="#e63946" stroke-width="0.8"/>
+      <path d="M50 18 L53 28 L48 40 L54 50 L48 60 L52 70 L50 86"
+            fill="none" stroke="rgba(255,100,100,0.6)" stroke-width="1.5"/>
+    </svg>
+
+    <!-- Crack flash (white lightning bolt) -->
+    <svg id="heartCrack" viewBox="0 0 100 92" xmlns="http://www.w3.org/2000/svg">
+      <path d="M50 18 L47 28 L52 40 L46 50 L52 60 L48 70 L50 86"
+            fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round"
+            filter="url(#glow)"/>
+      <defs>
+        <filter id="glow">
+          <feGaussianBlur stdDeviation="2" result="blur"/>
+          <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+    </svg>
+
+    <div id="heartLabel">CARDIAC ARREST</div>
+  </div>
+</div>
+
+<!-- ========== PAGE ========== -->
+<header>
+  <h1>OHCA Tracker</h1>
+  <p>Out-of-Hospital Cardiac Arrest — United States</p>
+  <div class="live-badge">
+    <div class="live-dot"></div>
+    Live Simulation
+  </div>
+</header>
+
+<main>
+
+  <div class="heartbeat-panel" id="heartbeatPanel">
+    <div class="heartbeat-info">
+      <div class="event-label">Frequency</div>
+      <h2>1 OHCA every<br><span>90 seconds</span></h2>
+      <p>In the United States, approximately 350,000 out-of-hospital cardiac arrests occur each year. That's nearly 1 every 90 seconds — around the clock, every day.</p>
+      <div class="stat-row">
+        <div class="mini-stat">
+          <div class="val">350K</div>
+          <div class="lbl">Per year</div>
+        </div>
+        <div class="mini-stat">
+          <div class="val">959</div>
+          <div class="lbl">Per day</div>
+        </div>
+        <div class="mini-stat">
+          <div class="val">40</div>
+          <div class="lbl">Per hour</div>
+        </div>
+      </div>
+    </div>
+    <div class="countdown-display">
+      <div class="event-label" style="text-align:center;">Next event in</div>
+      <div class="countdown-num" id="countdownNum">90</div>
+      <div class="countdown-label">seconds</div>
+    </div>
+  </div>
+
+  <div class="ecg-container">
+    <div class="ecg-label">ECG Monitor</div>
+    <canvas id="ecgCanvas"></canvas>
+  </div>
+
+  <div class="tally-section">
+
+    <!-- Dots FIRST (full width) -->
+    <div class="dots-panel">
+      <div class="dots-header">
+        <h3>Today's Events — Each dot = 1 OHCA</h3>
+        <div class="dots-legend">
+          <div class="legend-item"><div class="legend-dot cardiac"></div>Cardiac Arrest</div>
+          <div class="legend-item"><div class="legend-dot survived"></div>Survived (10%)</div>
+          <div class="legend-item"><div class="legend-dot died"></div>Died (90%)</div>
+        </div>
+      </div>
+      <div id="dotsGrid"></div>
+    </div>
+
+    <!-- Year count -->
+    <div class="tally-panel">
+      <h3>Year-to-Date Cardiac Arrests</h3>
+      <div class="subtitle">Estimated since Jan 1 · Updates every 90s</div>
+      <div class="big-count" id="yearCount">0</div>
+      <div class="count-sub">estimated OHCA in <span id="currentYear"></span></div>
+      <div class="survival-bar-wrap">
+        <div class="bar-labels">
+          <span>Survived (10%)</span>
+          <span id="survivedCount">0</span>
+        </div>
+        <div class="survival-bar">
+          <div class="survival-fill" id="survivalFill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Deaths -->
+    <div class="tally-panel">
+      <h3>Estimated Deaths</h3>
+      <div class="subtitle">90% of OHCA patients do not survive</div>
+      <div class="big-count deaths" id="deathCount">0</div>
+      <div class="count-sub">estimated deaths this year</div>
+      <div style="margin-top:24px;padding:16px;background:var(--surface2);border-radius:3px;border-left:3px solid var(--red-dim);">
+        <p style="font-size:0.8rem;color:#777;line-height:1.6;font-weight:300;">
+          Survival rates improve significantly with immediate CPR and early defibrillation. Bystander CPR can double or triple survival odds.
+        </p>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<footer>
+  <span>Data: AHA Heart & Stroke Statistics · 350,000 OHCA/year · 90% fatality rate</span>
+  <span id="clockDisplay"></span>
+</footer>
+
+<script>
+  const OHCA_PER_YEAR  = 350000;
+  const SECS_PER_OHCA  = 90;
+  const SURVIVAL_RATE  = 0.10;
+
+  function yearProgress() {
+    const now   = new Date();
+    const start = new Date(now.getFullYear(), 0, 1);
+    const end   = new Date(now.getFullYear() + 1, 0, 1);
+    return (now - start) / (end - start);
+  }
+
+  document.getElementById('currentYear').textContent = new Date().getFullYear();
+
+  let yearCount     = Math.floor(yearProgress() * OHCA_PER_YEAR);
+  const nowSecs     = new Date().getHours() * 3600 + new Date().getMinutes() * 60 + new Date().getSeconds();
+  let todayCount    = Math.floor(nowSecs / SECS_PER_OHCA);
+  let countdownSecs = SECS_PER_OHCA;
+
+  function updateDisplays() {
+    const deaths   = Math.floor(yearCount * (1 - SURVIVAL_RATE));
+    const survived = yearCount - deaths;
+    document.getElementById('yearCount').textContent    = yearCount.toLocaleString();
+    document.getElementById('deathCount').textContent   = deaths.toLocaleString();
+    document.getElementById('survivedCount').textContent= survived.toLocaleString();
+    document.getElementById('survivalFill').style.width = (SURVIVAL_RATE * 100) + '%';
+  }
+  updateDisplays();
+
+  // ——— Dots ———
+  const grid = document.getElementById('dotsGrid');
+  function addDot(animate = false) {
+    const dot = document.createElement('div');
+    const survived = Math.random() < SURVIVAL_RATE;
+    if (animate) {
+      dot.className = 'dot cardiac';
+      grid.insertBefore(dot, grid.firstChild);
+      setTimeout(() => {
+        dot.classList.remove('cardiac');
+        dot.classList.add(survived ? 'survived' : 'died');
+      }, 1800);
+    } else {
+      dot.className = 'dot ' + (survived ? 'survived' : 'died');
+      grid.appendChild(dot);
+    }
+  }
+
+  for (let i = 0; i < Math.min(todayCount, 500); i++) addDot(false);
+
+  // ——— Broken Heart ———
+  const heartOverlay = document.getElementById('heartOverlay');
+
+  function triggerHeartBreak() {
+    heartOverlay.classList.remove('active');
+    void heartOverlay.offsetWidth; // reflow
+    heartOverlay.classList.add('active');
+    setTimeout(() => heartOverlay.classList.remove('active'), 3000);
+  }
+
+  // ——— Countdown ———
+  const countdownEl    = document.getElementById('countdownNum');
+  const heartbeatPanel = document.getElementById('heartbeatPanel');
+
+  function onNewEvent() {
+    yearCount++;
+    todayCount++;
+    updateDisplays();
+    addDot(true);
+    heartbeatPanel.classList.add('flash');
+    setTimeout(() => heartbeatPanel.classList.remove('flash'), 800);
+    triggerHeartBreak();
+    countdownSecs = SECS_PER_OHCA;
+  }
+
+  setInterval(() => {
+    countdownSecs--;
+    if (countdownSecs <= 0) onNewEvent();
+    countdownEl.textContent  = countdownSecs;
+    countdownEl.style.color  = countdownSecs <= 10 ? '#ff6b6b' : 'var(--red)';
+  }, 1000);
+
+  // ——— Clock ———
+  function updateClock() {
+    document.getElementById('clockDisplay').textContent =
+      new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // ——— ECG Canvas ———
+  const canvas = document.getElementById('ecgCanvas');
+  const ctx    = canvas.getContext('2d');
+  let ecgPoints = [], ecgX = 0;
+  const SPEED = 2;
+
+  function resizeCanvas() {
+    canvas.width  = canvas.offsetWidth;
+    canvas.height = canvas.offsetHeight;
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  let ecgPhase = 0;
+  function ecgVal(phase) {
+    const p = phase % (Math.PI * 2);
+    if (p < 0.3)  return Math.sin(p / 0.3 * Math.PI) * 0.15;
+    if (p < 0.6)  return 0;
+    if (p < 0.7)  return -(p - 0.6) / 0.1 * 0.2;
+    if (p < 0.8)  return (p - 0.7) / 0.1 * 1.0 - 0.2;
+    if (p < 0.85) return 1.0 - (p - 0.8) / 0.05 * 1.3;
+    if (p < 0.95) return -0.3 + (p - 0.85) / 0.1 * 0.3;
+    if (p < 1.3)  return 0;
+    if (p < 1.9)  return Math.sin((p - 1.3) / 0.6 * Math.PI) * 0.3;
+    return 0;
+  }
+
+  function drawECG() {
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.strokeStyle = 'rgba(230,57,70,0.06)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < w; x += 40) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+    for (let y = 0; y < h; y += 20) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+
+    ecgPhase += 0.07;
+    ecgPoints.push({ x: ecgX, y: h / 2 - ecgVal(ecgPhase) * h * 0.38 });
+    ecgX += SPEED;
+
+    if (ecgPoints.length > w / SPEED + 10) {
+      ecgPoints.shift();
+      ecgPoints = ecgPoints.map(p => ({ ...p, x: p.x - SPEED }));
+    }
+    if (ecgX > w) { ecgX = 0; ecgPoints = []; }
+
+    ctx.beginPath();
+    ctx.strokeStyle = '#e63946';
+    ctx.lineWidth = 1.5;
+    ctx.shadowColor = 'rgba(230,57,70,0.5)';
+    ctx.shadowBlur = 4;
+    ecgPoints.forEach((pt, i) => i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(230,57,70,0.8)';
+    ctx.lineWidth = 1;
+    ctx.moveTo(ecgX, 0); ctx.lineTo(ecgX, h);
+    ctx.stroke();
+
+    requestAnimationFrame(drawECG);
+  }
+  drawECG();
+</script>
+</body>
+</html>
